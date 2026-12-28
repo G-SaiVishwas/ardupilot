@@ -33,7 +33,7 @@ void Plane::set_next_WP(const Location &loc)
         next_WP_loc.lng = current_loc.lng;
         // additionally treat zero altitude as current altitude
         if (next_WP_loc.alt_is_zero()) {
-            next_WP_loc.copy_alt_from(current_loc);
+            next_WP_loc.copy_alt_from(adjusted_current_loc());
         }
     }
 

@@ -91,15 +91,31 @@ void Plane::setup_alt_slope(void)
         reset_offset_altitude();
         break;
     }
+
+    target_altitude.start_alt_adjust_cm = 0;
+    if (prev_WP_loc.same_loc_as(current_loc)) {
+#if AP_TERRAIN_AVAILABLE
+        float height;
+        if (next_WP_loc.terrain_alt && target_altitude.terrain_following && terrain.height_above_terrain(height, true)) {
+            return;
+        }
+#endif
+        target_altitude.start_alt_adjust_cm = mission_alt_offset()*100;
+    }
 }
 
 /*
   return RTL altitude as AMSL cm
  */
-int32_t Plane::get_RTL_altitude_cm() const
+int32_t Plane::get_RTL_altitude_cm()
 {
     if (g.RTL_altitude < 0) {
-        return current_loc.alt;
+#if AP_TERRAIN_AVAILABLE
+        if (terrain_enabled_in_current_mode()) {
+            return current_loc.alt;
+        }
+#endif
+        return adjusted_altitude_cm();
     }
     return g.RTL_altitude*100 + home.alt;
 }
@@ -192,7 +208,7 @@ void Plane::set_target_altitude_current(void)
 {
     // record altitude above sea level at the current time as our
     // target altitude
-    target_altitude.amsl_cm = current_loc.alt;
+    target_altitude.amsl_cm = adjusted_altitude_cm();
 
     // reset any altitude slope offset
     reset_offset_altitude();
@@ -376,10 +392,11 @@ bool Plane::set_target_altitude_proportion_terrain(void)
  */
 void Plane::constrain_target_altitude_location(const Location &loc1, const Location &loc2)
 {
-    if (loc1.alt > loc2.alt) {
-        target_altitude.amsl_cm = constrain_int32(target_altitude.amsl_cm, loc2.alt, loc1.alt);
+    const int32_t loc2_alt_cm = loc2.alt - target_altitude.start_alt_adjust_cm;
+    if (loc1.alt > loc2_alt_cm) {
+        target_altitude.amsl_cm = constrain_int32(target_altitude.amsl_cm, loc2_alt_cm, loc1.alt);
     } else {
-        target_altitude.amsl_cm = constrain_int32(target_altitude.amsl_cm, loc1.alt, loc2.alt);
+        target_altitude.amsl_cm = constrain_int32(target_altitude.amsl_cm, loc1.alt, loc2_alt_cm);
     }
 }
 
@@ -445,11 +462,13 @@ void Plane::check_fbwb_altitude(void)
     }
 #endif
 
+    // keep the limits at the same actual altitude once ALT_OFFSET is added back
+    const float alt_offset_cm = mission_alt_offset()*100;
     if (should_check_max) {
-        target_altitude.amsl_cm = MIN(target_altitude.amsl_cm, home.alt + max_alt_cm);
+        target_altitude.amsl_cm = MIN(target_altitude.amsl_cm, home.alt + max_alt_cm - alt_offset_cm);
     }
     if (should_check_min) {
-        target_altitude.amsl_cm = MAX(target_altitude.amsl_cm, home.alt + min_alt_cm);
+        target_altitude.amsl_cm = MAX(target_altitude.amsl_cm, home.alt + min_alt_cm - alt_offset_cm);
     }
 }
 
@@ -471,6 +490,10 @@ void Plane::set_offset_altitude_location(const Location &start_loc, const Locati
 {
     ftype alt_difference_m = 0;
     if (destination_loc.get_height_above(start_loc, alt_difference_m)) {
+        if (start_loc.same_loc_as(current_loc)) {
+            // current_loc is the actual altitude and destination_loc excludes ALT_OFFSET
+            alt_difference_m += mission_alt_offset();
+        }
         target_altitude.offset_cm = alt_difference_m * 100;
     } else {
         target_altitude.offset_cm = 0;
@@ -533,7 +556,7 @@ bool Plane::above_location_current(const Location &loc)
     if (loc.relative_alt) {
         loc_alt_cm += home.alt;
     }
-    return current_loc.alt > loc_alt_cm;
+    return adjusted_altitude_cm() > loc_alt_cm;
 }
 
 /*
@@ -561,6 +584,14 @@ void Plane::setup_terrain_target_alt(Location &loc)
 int32_t Plane::adjusted_altitude_cm(void)
 {
     return current_loc.alt - (mission_alt_offset()*100);
+}
+
+// current location with its altitude in the same frame as waypoint targets
+Location Plane::adjusted_current_loc(void)
+{
+    Location loc = current_loc;
+    loc.alt = adjusted_altitude_cm();
+    return loc;
 }
 
 /*

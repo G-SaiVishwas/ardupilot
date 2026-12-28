@@ -796,6 +796,9 @@ private:
         // centimeters. Used for altitude slope handling
         int32_t offset_cm;
 
+        // ALT_OFFSET removed from prev_WP_loc altitude when the slope starts at the current location
+        int32_t start_alt_adjust_cm;
+
 #if AP_TERRAIN_AVAILABLE
         // are we trying to follow terrain?
         bool terrain_following;
@@ -906,7 +909,7 @@ private:
     void apply_load_factor_roll_limits(void);
     void adjust_altitude_target();
     void setup_alt_slope(void);
-    int32_t get_RTL_altitude_cm() const;
+    int32_t get_RTL_altitude_cm();
     bool rangefinder_use(enum RangeFinderUse rangefinder_use) const;
     float relative_ground_altitude(enum RangeFinderUse rangefinder_use);
     float relative_ground_altitude(enum RangeFinderUse rangefinder_use, bool use_terrain_if_available);
@@ -926,6 +929,7 @@ private:
     bool above_location_current(const Location &loc);
     void setup_terrain_target_alt(Location &loc);
     int32_t adjusted_altitude_cm(void);
+    Location adjusted_current_loc(void);
     int32_t adjusted_relative_altitude_cm(void);
     float mission_alt_offset(void);
     void reset_alt_offset(bool force = false);

@@ -452,7 +452,7 @@ void Plane::do_landing_vtol_approach(const AP_Mission::Mission_Command& cmd)
 {
     //set target alt
     Location loc = cmd.content.location;
-    loc.sanitize(current_loc);
+    loc.sanitize(loc.terrain_alt ? current_loc : adjusted_current_loc());
     set_next_WP(loc);
 
     vtol_approach_s.approach_stage = VTOLApproach::Stage::LOITER_TO_ALT;
@@ -471,7 +471,7 @@ void Plane::loiter_set_direction_wp(const AP_Mission::Mission_Command& cmd)
 void Plane::do_loiter_unlimited(const AP_Mission::Mission_Command& cmd)
 {
     Location cmdloc = cmd.content.location;
-    cmdloc.sanitize(current_loc);
+    cmdloc.sanitize(cmdloc.terrain_alt ? current_loc : adjusted_current_loc());
     set_next_WP(cmdloc);
     loiter_set_direction_wp(cmd);
 }
@@ -479,7 +479,7 @@ void Plane::do_loiter_unlimited(const AP_Mission::Mission_Command& cmd)
 void Plane::do_loiter_turns(const AP_Mission::Mission_Command& cmd)
 {
     Location cmdloc = cmd.content.location;
-    cmdloc.sanitize(current_loc);
+    cmdloc.sanitize(cmdloc.terrain_alt ? current_loc : adjusted_current_loc());
     set_next_WP(cmdloc);
     loiter_set_direction_wp(cmd);
     const float turns = cmd.get_loiter_turns();
@@ -491,7 +491,7 @@ void Plane::do_loiter_turns(const AP_Mission::Mission_Command& cmd)
 void Plane::do_loiter_time(const AP_Mission::Mission_Command& cmd)
 {
     Location cmdloc = cmd.content.location;
-    cmdloc.sanitize(current_loc);
+    cmdloc.sanitize(cmdloc.terrain_alt ? current_loc : adjusted_current_loc());
     set_next_WP(cmdloc);
     loiter_set_direction_wp(cmd);
 
@@ -548,7 +548,7 @@ void Plane::do_loiter_to_alt(const AP_Mission::Mission_Command& cmd)
 {
     //set target alt  
     Location loc = cmd.content.location;
-    loc.sanitize(current_loc);
+    loc.sanitize(loc.terrain_alt ? current_loc : adjusted_current_loc());
     set_next_WP(loc);
     loiter_set_direction_wp(cmd);
 
@@ -970,7 +970,13 @@ void Plane::do_loiter_at_location()
     } else {
         loiter.direction = 1;
     }
-    next_WP_loc = current_loc;
+#if AP_TERRAIN_AVAILABLE
+    if (terrain_enabled_in_current_mode()) {
+        next_WP_loc = current_loc;
+        return;
+    }
+#endif
+    next_WP_loc = adjusted_current_loc();
 }
 
 bool Plane::do_change_speed(const AP_Mission::Mission_Command& cmd)

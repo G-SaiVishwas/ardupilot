@@ -8,10 +8,12 @@ bool ModeGuided::_enter()
       when entering guided mode we set the target as the current
       location. This matches the behaviour of the copter code
     */
-    Location loc{plane.current_loc};
+    Location loc{plane.adjusted_current_loc()};
 
 #if HAL_QUADPLANE_ENABLED
     if (plane.quadplane.guided_mode_enabled()) {
+        // VTOL control uses the actual altitude of next_WP_loc
+        loc.alt = plane.current_loc.alt;
         /*
           if using Q_GUIDED_MODE then project forward by the stopping distance
         */

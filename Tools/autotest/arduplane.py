@@ -2589,6 +2589,115 @@ class AutoTestPlane(vehicle_test_suite.TestSuite):
         self.reboot_sitl()
         self.wait_parameter_value("ALT_OFFSET", 0)
 
+    def AltOffsetSlope(self):
+        '''Test ALT_OFFSET is not applied twice on waypoint and mode changes'''
+        # regression test for issue #31637
+        self.set_parameters({
+            "FLIGHT_OPTIONS": 0,
+            "TERRAIN_FOLLOW": 0,
+            "RTL_ALTITUDE": 100,
+            "ALT_SLOPE_MIN": 15,
+            "ALT_SLOPE_MAXHGT": 5,
+        })
+        self.context_set_message_rate_hz(mavutil.mavlink.MAVLINK_MSG_ID_NAV_CONTROLLER_OUTPUT, 10)
+
+        def alt_error():
+            return self.assert_receive_message('NAV_CONTROLLER_OUTPUT', timeout=5).alt_error
+
+        def wait_settled_altitude():
+            self.wait_altitude(185, 215, relative=True, timeout=180)
+            self.wait_and_maintain(
+                value_name="alt_error",
+                target=0,
+                current_value_getter=alt_error,
+                accuracy=15,
+                validator=lambda value, target: abs(value) < 15,
+                minimum_duration=3,
+                timeout=60,
+            )
+
+        def check_no_alt_error_jump(label, max_err=30, duration_s=3):
+            self.drain_mav()
+            max_seen = 0
+            tstart = self.get_sim_time_cached()
+            while self.get_sim_time_cached() - tstart < duration_s:
+                max_seen = max(max_seen, abs(alt_error()))
+            self.progress("%s: max alt_error %.1fm" % (label, max_seen))
+            if max_seen > max_err:
+                raise NotAchievedException("%s: alt_error jumped to %.1fm" % (label, max_seen))
+
+        def do_reposition(north, east, alt):
+            loc = self.offset_location_ne(self.get_location(), north, east)
+            self.run_cmd_int(
+                mavutil.mavlink.MAV_CMD_DO_REPOSITION,
+                p2=mavutil.mavlink.MAV_DO_REPOSITION_FLAGS_CHANGE_MODE,
+                p5=int(loc.lat * 1e7),
+                p6=int(loc.lng * 1e7),
+                p7=alt,
+                frame=mavutil.mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT,
+            )
+            self.wait_mode("GUIDED")
+
+        self.wait_ready_to_arm()
+        self.upload_simple_relhome_mission([
+            (mavutil.mavlink.MAV_CMD_NAV_WAYPOINT, 1500, 0, 100),
+            (mavutil.mavlink.MAV_CMD_NAV_WAYPOINT, 1500, 4000, 100),
+            (mavutil.mavlink.MAV_CMD_NAV_WAYPOINT, 4500, 0, 150),
+        ])
+        self.set_current_waypoint(0, check_afterwards=False)
+        self.takeoff(alt=100, timeout=60)
+        self.set_rc(3, 1500)
+
+        self.set_parameter("ALT_OFFSET", 100)
+        self.change_mode("AUTO")
+        wait_settled_altitude()
+
+        # The climb can use the whole first leg, so jump to whichever waypoint is still far away.
+        jump_wp = 2
+        if self.current_waypoint() == 2:
+            jump_wp = 1
+            self.wait_distance_to_nav_target(0, 2500, timeout=120)
+            wait_settled_altitude()
+        self.set_current_waypoint(jump_wp)
+        check_no_alt_error_jump("AUTO waypoint jump")
+
+        do_reposition(2000, 2000, 100)
+        check_no_alt_error_jump("GUIDED DO_REPOSITION")
+
+        do_reposition(2000, -2000, 100)
+        check_no_alt_error_jump("GUIDED second DO_REPOSITION")
+
+        self.wait_distance_to_home(800, 20000, timeout=120)
+        self.change_mode("RTL")
+        check_no_alt_error_jump("RTL")
+
+        self.change_mode("LOITER")
+        check_no_alt_error_jump("LOITER")
+
+        self.change_mode("CIRCLE")
+        check_no_alt_error_jump("CIRCLE")
+
+        self.change_mode("AUTO")
+        self.set_current_waypoint(3)
+        check_no_alt_error_jump("AUTO climb waypoint")
+
+        self.set_parameter("ALT_OFFSET", -50)
+        self.upload_simple_relhome_mission([
+            (mavutil.mavlink.MAV_CMD_NAV_WAYPOINT, -3000, 0, 250),
+            (mavutil.mavlink.MAV_CMD_NAV_WAYPOINT, -3000, 4000, 250),
+        ])
+        self.set_current_waypoint(1)
+        wait_settled_altitude()
+
+        self.set_current_waypoint(2)
+        check_no_alt_error_jump("AUTO negative ALT_OFFSET")
+
+        do_reposition(-2000, 0, 150)
+        check_no_alt_error_jump("GUIDED negative ALT_OFFSET")
+
+        self.set_parameter("ALT_OFFSET", 0)
+        self.fly_home_land_and_disarm(timeout=360)
+
     def RTL_CLIMB_MIN(self):
         '''Test RTL_CLIMB_MIN'''
         self.wait_ready_to_arm()
@@ -17396,6 +17505,7 @@ return update, 200
             self.EKFlaneswitch,
             self.ClimbBeforeTurn,
             self.AltOffsetReset,
+            self.AltOffsetSlope,
             self.MAV_CMD_DO_AUX_FUNCTION,
             self.AHRS_ORIENTATION,
             self.AHRS2Logging,

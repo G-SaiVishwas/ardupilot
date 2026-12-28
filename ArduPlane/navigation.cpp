@@ -62,7 +62,7 @@ void Plane::loiter_angle_update(void)
             reached_target_alt = true;
         } else
 #endif
-        if (!terrain_status_ok && labs(current_loc.alt - target_altitude.amsl_cm) < 500) {
+        if (!terrain_status_ok && labs(adjusted_altitude_cm() - target_altitude.amsl_cm) < 500) {
             reached_target_alt = true;
         }
     }

@@ -79,6 +79,7 @@ bool Mode::enter()
 
     // start with previous WP at current location
     plane.prev_WP_loc = plane.current_loc;
+    plane.target_altitude.start_alt_adjust_cm = 0;
 
     // new mode means new loiter
     plane.loiter.start_time_ms = 0;
@@ -195,6 +196,8 @@ void Mode::update_target_altitude()
         // rate, and ignores the target altitude
         plane.set_target_altitude_location(plane.next_WP_loc);
     } else if (plane.landing.is_on_approach()) {
+        // landing builds its slope from the raw prev_WP_loc altitude
+        plane.target_altitude.start_alt_adjust_cm = 0;
         plane.landing.setup_landing_glide_slope(plane.prev_WP_loc, plane.next_WP_loc, plane.current_loc, plane.target_altitude.offset_cm);
 #if AP_RANGEFINDER_ENABLED
         plane.landing.adjust_landing_slope_for_rangefinder_bump(plane.rangefinder_state, plane.prev_WP_loc, plane.next_WP_loc, plane.current_loc, plane.auto_state.wp_distance, plane.target_altitude.offset_cm);

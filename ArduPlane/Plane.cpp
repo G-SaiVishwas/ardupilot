@@ -1011,6 +1011,7 @@ bool Plane::set_land_descent_rate(float descent_rate_ms)
 bool Plane::set_crosstrack_start(const Location &new_start_location)
 {
     prev_WP_loc = new_start_location;
+    target_altitude.start_alt_adjust_cm = 0;
     auto_state.crosstrack = true;
     return true;
 }
